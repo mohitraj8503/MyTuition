@@ -57,9 +57,9 @@ missing account lifecycle around it:
 ┌──────▼──────────────┐ ┌──────▼──────────────┐ ┌──────▼───────────────┐
 │ PocketBaseApi       │ │ TokenManager        │ │ SessionStore         │
 │ (Retrofit, shared)  │ │ (existing app-wide  │ │ (new, own DataStore  │
-│ 7 new endpoints     │ │  store: raw JWT +   │ │  file: expiry,       │
-│                     │ │  identity)          │ │  biometric flag,     │
-│                     │ │                     │ │  device id, known    │
+│ 7 new endpoints     │ │  encrypted store:   │ │  file: expiry,       │
+│                     │ │  raw JWT +          │ │  biometric flag,     │
+│                     │ │  identity)          │ │  device id, known    │
 │                     │ │                     │ │  devices, revokedAt) │
 └─────────────────────┘ └─────────────────────┘ └────────────────────────┘
        │
@@ -71,11 +71,11 @@ Supporting pieces (no Android dependency, pure Kotlin, unit-tested):
 
 - `SignupValidator` — email / password-rules / strength / name / phone.
 - `AuthValidators` (in `AuthUiCommon.kt`) — the UI-side copy of the same
-  rules used for inline errors and the strength meter. See
-  [Known limitations](#known-limitations) — the two validators disagree on
-  `+91` phone numbers.
+  rules used for inline errors and the strength meter. The two validators
+  agree on `+91` numbers (fixed — see Known limitations, item 6).
 - `OtpManager` — 6-digit code validation/extraction, resend cooldown,
-  SMS Retriever listener.
+  SMS Retriever listener, and the OTP brute-force lockout policy
+  (5 failures → 5-minute lockout; see the OTP flow section).
 - `TokenRefresh` — pure expiry math (`isExpiringSoon` / `isExpired` /
   `millisUntilExpiry`).
 - `SessionStore.extractExpiryMillis` — decodes the JWT `exp` claim.
@@ -86,12 +86,23 @@ Session persistence is deliberately split:
 
 | Store | Lives in | Holds |
 |---|---|---|
-| `TokenManager` | `mytuition_prefs` (existing) | Raw JWT + user id / role / name / username / institute |
-| `SessionStore` | `auth_session_prefs` (new) | Token expiry, issued-at, last-refresh, biometric opt-in, stable device id, known devices, `revokedAt` marker |
+| `TokenManager` | EncryptedSharedPreferences (migrated from `mytuition_prefs` DataStore) | Raw JWT + user id / role / name / username / institute |
+| `SessionStore` | `auth_session_prefs` (new) | Token expiry, issued-at, last-refresh, biometric opt-in, stable device id, known devices, `revokedAt` marker, OTP failure count + lockout deadline |
 
 The raw token exists in exactly one place (`TokenManager`); `SessionStore`
 never duplicates it. Both are written on every successful auth and both are
 cleared on logout, so they can never disagree about "signed in or not".
+
+**Token storage is encrypted.** `TokenManager` stores the JWT and user
+fields in `EncryptedSharedPreferences`
+(`androidx.security:security-crypto 1.1.0-alpha07`, AES-256-GCM, key in the
+Android Keystore) — never in plain DataStore. On first run after the
+upgrade it copies any existing values out of the old `mytuition_prefs`
+DataStore, then clears the old store. If the Keystore is unavailable the
+initialisation throws — there is deliberately no plaintext fallback.
+The public API (names, signatures, `Flow` semantics) is unchanged; the
+Keystore-backed encryption itself cannot be exercised in JVM unit tests,
+so it must be verified on a real device (see Known limitations, item 11).
 
 ## File map
 
@@ -164,6 +175,17 @@ Every file in `app/src/main/java/com/example/mytuition/feature/auth/`:
    (`secondsRemaining` StateFlow drives the countdown UI). PocketBase has
    no separate resend endpoint — `resendOtp` just requests a new OTP,
    which invalidates the previous one server-side.
+4. **Brute-force lockout (client-side):** 5 failed verifications lock
+   the OTP screen for 5 minutes. The failure count and the lockout
+   deadline live in `SessionStore`, so a lockout survives an app
+   restart; the ViewModel ticks a live countdown (`lockoutRemainingSeconds`)
+   and the screen disables the code field, the Verify button and resend
+   while locked, showing "try again in M:SS". The counter resets on a
+   successful verification or on a fresh OTP request. Resend is also
+   blocked during a lockout — otherwise a fresh code would reset the
+   counter and bypass the lockout for free. This is client-side only:
+   the server must enforce its own OTP rate limits (see Known
+   limitations, item 12).
 4. **SMS auto-read:** on screen entry the ViewModel starts the SMS
    Retriever (`OtpManager.startSmsRetriever()`). Play Services watches for
    an SMS containing this app's 11-character hash for ~5 minutes; when one
@@ -314,14 +336,10 @@ and demo-login behaviour are untouched.
 5. **Biometric unavailable below API 28** (and on devices with nothing
    enrolled). The stored token is the real session; biometric is only a
    local gate, not encryption.
-6. **Two validators disagree on `+91` phone numbers.**
-   `SignupValidator.isValidPhone` accepts `+91 9876543210`, but
-   `AuthValidators.phoneError` (used by the signup screen's `validateAll`)
-   strips to digits and rejects the 12-digit result — so a `+91` number is
-   blocked on the signup screen even though the repository would accept
-   it. Users must enter the bare 10-digit number for now. Fix: align
-   `AuthValidators.phoneError` with `SignupValidator` (covered by
-   `AuthValidatorsTest`).
+6. **FIXED — `+91` phone numbers.** `AuthValidators.phoneError` used to
+   reject `+91` numbers that `SignupValidator` accepts; it now strips an
+   optional `91` country code first, matching `SignupValidator`
+   (commit `852bd4b`, covered by `AuthValidatorsTest`).
 7. **Password login still uses the legacy `AuthRepository`.**
    `AuthSessionRepository.signIn()` exists and is tested, but
    `LoginScreen` doesn't call it yet — unifying login is follow-up work.
@@ -334,3 +352,35 @@ and demo-login behaviour are untouched.
     `DEFAULT_TOKEN_TTL_MILLIS`) when neither an explicit expiry nor a JWT
     `exp` claim is available — it assumes PocketBase's default and should
     be revisited if the server TTL changes.
+11. **Token encryption is not JVM-verified.** `TokenManager`'s migration
+    logic (copy-if-absent + clear-old-store) is unit-tested with an
+    injected in-memory `SharedPreferences`, but the real Keystore-backed
+    encryption cannot run on the JVM — it must be verified on a real
+    device: sign in on the old build, upgrade, and confirm the session
+    survives and the old `mytuition_prefs` DataStore is empty.
+12. **OTP lockout is client-side only.** The 5-failure / 5-minute lockout
+    stops casual brute-forcing from this device, but an attacker can
+    call the PocketBase OTP endpoints directly, bypassing the app
+    entirely. Server-side OTP rate limiting is needed for real
+    protection (PocketBase admin action, not app code).
+13. **Auth screens are FLAG_SECURE, but only while composed.**
+    `AuthScreenSecurity()` sets `FLAG_SECURE` + tapjacking protection on
+    the six auth screens and clears them on dispose. Anything shown
+    outside those screens (e.g. a token displayed in a debug screen)
+    is not protected, and FLAG_SECURE does not stop a rooted device or
+    a compromised keyboard.
+14. **No auth-adjacent logging.** The module deliberately logs nothing
+    around auth (no tokens, codes, or failure details in logcat) — a
+    lost log line is the price of not leaking auth data.
+15. **Deliberately NOT done (future work, needs more than app code):**
+    - *Biometric CryptoObject binding* — would break the
+      `AuthInterceptor`/background-refresh flow; needs an architecture
+      change + real-device verification. Biometric stays a presence
+      gate, not a decryption key.
+    - *Server-side token revocation, server-side OTP rate limiting,
+      shorter token TTL* — PocketBase backend/admin action, not app code.
+    - *Certificate pinning* — pins are being fetched separately; do not
+      invent pins. Without pinning, a compromised CA / hostile proxy
+      could still MITM the API.
+    - *Root detection, Play Integrity, certificate transparency* —
+      need new dependencies and backend setup.

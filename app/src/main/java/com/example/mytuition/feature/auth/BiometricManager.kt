@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.DialogInterface
 import android.os.Build
 import android.os.CancellationSignal
-import android.util.Log
 
 /**
  * Biometric unlock using ONLY the framework
@@ -30,8 +29,6 @@ import android.util.Log
 class BiometricManager {
 
     companion object {
-        private const val TAG = "BiometricManager"
-
         /**
          * True only when the device can actually perform strong biometric
          * (or device-credential) auth right now. False below API 28, when
@@ -55,7 +52,7 @@ class BiometricManager {
             } catch (e: Exception) {
                 // Defensive: some devices throw from canAuthenticate() instead
                 // of returning an error code. Never crash the auth screen.
-                Log.w(TAG, "Biometric availability check failed", e)
+                // Deliberately not logged (no auth-adjacent logging).
                 false
             }
         }

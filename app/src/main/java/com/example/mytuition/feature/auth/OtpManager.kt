@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
-import android.util.Log
 import androidx.core.content.ContextCompat
 import com.google.android.gms.auth.api.phone.SmsRetriever
 import kotlinx.coroutines.CoroutineScope
@@ -74,8 +73,6 @@ class OtpManager(
             return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
         }
 
-        private const val TAG = "OtpManager"
-
         private val CODE_REGEX = Regex("\\b\\d{$OTP_LENGTH}\\b")
 
         /** True when [code] is exactly 6 digits (after trimming). */
@@ -118,7 +115,7 @@ class OtpManager(
                 com.google.android.gms.common.api.CommonStatusCodes.TIMEOUT -> {
                     // Retriever gives up after ~5 minutes with no matching SMS.
                     // Not an error: the user can still type the code manually.
-                    Log.d(TAG, "SMS Retriever timed out; manual entry still available")
+                    // Deliberately not logged (no auth-adjacent logging).
                 }
             }
         }
@@ -164,10 +161,9 @@ class OtpManager(
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         receiverRegistered = true
+        // A start failure is silent by design: the user can still type the
+        // code manually, and auth-adjacent failures are never logged.
         SmsRetriever.getClient(appContext).startSmsRetriever()
-            .addOnFailureListener { e ->
-                Log.w(TAG, "startSmsRetriever failed", e)
-            }
     }
 
     /** Unregisters the receiver. Safe to call when not listening. */

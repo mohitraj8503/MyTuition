@@ -30,9 +30,12 @@ import java.util.UUID
  * Tests for [PocketBaseAuthSessionRepository] with a fake [PocketBaseApi]:
  * no server and no network. The repository's real collaborators are used
  * where they are cheap and deterministic — a real [TokenManager] backed by
- * an in-memory-file DataStore and a real [SessionStore] under Robolectric —
- * so persistence behaviour (session saved on sign-in, cleared on logout,
- * revocation marker on logout-everywhere) is genuinely exercised.
+ * an in-memory SharedPreferences plus a legacy DataStore as its migration
+ * source, and a real [SessionStore] under Robolectric — so persistence
+ * behaviour (session saved on sign-in, cleared on logout, revocation
+ * marker on logout-everywhere) is genuinely exercised. The encrypted-prefs
+ * creation itself (Android Keystore) is NOT exercised here — see
+ * [TokenManagerTest] for what the migration path does and does not cover.
  *
  * NOT tested here, honestly: anything that needs a live PocketBase server
  * (real OTP delivery, real password-reset emails), the SMS Retriever client
@@ -258,13 +261,21 @@ class PocketBaseAuthSessionRepositoryTest {
     /**
      * Fresh repository per test: a new TokenManager file each time, and the
      * shared SessionStore cleared, so tests cannot see each other's sessions.
+     * The TokenManager is backed by a fresh in-memory SharedPreferences (no
+     * Keystore on the JVM) with the legacy DataStore as its migration
+     * source; migration is awaited so every test starts deterministic.
      */
     private suspend fun newHarness(): Harness {
         val tokenDataStore = PreferenceDataStoreFactory.create(
             scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO),
             produceFile = { File(context.cacheDir, "test-token-${UUID.randomUUID()}.preferences_pb") }
         )
-        val tokenManager = TokenManager(tokenDataStore)
+        val tokenManager = TokenManager(
+            context,
+            prefs = context.getSharedPreferences("test-token-${UUID.randomUUID()}", Context.MODE_PRIVATE),
+            legacyStore = tokenDataStore
+        )
+        tokenManager.awaitMigration()
         val sessionStore = SessionStore(context)
         tokenManager.clearSession()
         sessionStore.clear()

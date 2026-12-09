@@ -1,7 +1,6 @@
 package com.example.mytuition.core.di
 
 import android.content.Context
-import androidx.datastore.preferences.preferencesDataStore
 import com.example.mytuition.core.data.local.AppDatabase
 import com.example.mytuition.core.data.local.TokenManager
 import com.example.mytuition.core.data.network.PocketBaseApi
@@ -16,8 +15,6 @@ import com.example.mytuition.core.domain.repository.HomeworkRepository
 import com.example.mytuition.core.domain.repository.SubjectRepository
 import com.example.mytuition.core.domain.repository.TeacherRepository
 import com.example.mytuition.core.domain.usecase.*
-
-private val Context.dataStore by preferencesDataStore(name = "mytuition_prefs")
 
 object AppContainer {
 
@@ -58,7 +55,7 @@ object AppContainer {
 
     fun init(context: Context) {
         appContext = context.applicationContext
-        tokenManager = TokenManager(appContext.dataStore)
+        tokenManager = TokenManager(appContext)
         database = AppDatabase.getInstance(appContext)
         pocketBaseApi = PocketBaseClient.create(tokenManager)
 

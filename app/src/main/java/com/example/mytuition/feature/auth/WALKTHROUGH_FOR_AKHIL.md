@@ -344,10 +344,14 @@ boolean in `SessionStore`. Below API 28 (or with nothing enrolled) the
 feature reports unavailable and the UI hides it.
 
 **Q: How does session persistence work — TokenManager vs SessionStore?**
-A: Two DataStore files, split on purpose. `TokenManager` (the older,
-app-wide store in `mytuition_prefs`) holds the raw JWT and identity
-(user id, role, name, username). `SessionStore` (new, in
-`auth_session_prefs`) holds metadata about that session: expiry,
+A: Two stores, split on purpose. `TokenManager` (the older,
+app-wide store) holds the raw JWT and identity
+(user id, role, name, username) — now in
+`EncryptedSharedPreferences` (AES-256-GCM, Android Keystore-backed
+key), after a one-time migration from the old plain `mytuition_prefs`
+DataStore, which is cleared once the migration copies the values.
+`SessionStore` (new, in `auth_session_prefs` DataStore) holds metadata
+about that session: expiry,
 issued-at, last-refresh, biometric opt-in, the stable device UUID,
 remembered devices, and the logout-everywhere marker. The token exists
 in exactly one place so logout can never leave a stale copy behind, and

@@ -7,7 +7,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.mytuition.feature.auth.BiometricUnlockScreen
+import com.example.mytuition.feature.auth.ForgotPasswordScreen
 import com.example.mytuition.feature.auth.LoginScreen
+import com.example.mytuition.feature.auth.OtpVerificationScreen
+import com.example.mytuition.feature.auth.ResetPasswordScreen
+import com.example.mytuition.feature.auth.SessionsAndSecurityScreen
+import com.example.mytuition.feature.auth.SignupScreen
 import com.example.mytuition.feature.classdetail.ClassDetailScreen
 import com.example.mytuition.feature.home.MainScreen
 import com.example.mytuition.feature.homework.HomeworkDetailScreen
@@ -76,6 +82,123 @@ fun AppNavGraph(
                     }
                     navController.navigate(destination) {
                         popUpTo(Routes.Login) { inclusive = true }
+                    }
+                },
+                onNavigateToSignup = {
+                    navController.navigate(Routes.Signup)
+                },
+                onNavigateToForgotPassword = {
+                    navController.navigate(Routes.ForgotPassword)
+                }
+            )
+        }
+
+        // ==========================================
+        // AUTH SESSION SYSTEM (signup / OTP / reset /
+        // biometric unlock / sessions & security)
+        // ==========================================
+        composable(Routes.Signup) {
+            SignupScreen(
+                onSignupSuccess = { email, otpId ->
+                    navController.navigate(Routes.otpVerificationRoute(email, otpId)) {
+                        popUpTo(Routes.Signup) { inclusive = true }
+                    }
+                },
+                onBack = { navController.popBackStack() },
+                onNavigateToLogin = {
+                    navController.navigate(Routes.Login) {
+                        popUpTo(Routes.Signup) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(
+            route = "${Routes.OtpVerification}?email={email}&otpId={otpId}",
+            arguments = listOf(
+                navArgument("email") { type = NavType.StringType; defaultValue = "" },
+                navArgument("otpId") { type = NavType.StringType; defaultValue = "" }
+            )
+        ) { backStackEntry ->
+            val email = backStackEntry.arguments?.getString("email") ?: ""
+            val otpId = backStackEntry.arguments?.getString("otpId") ?: ""
+            OtpVerificationScreen(
+                email = email,
+                otpId = otpId,
+                onOtpSuccess = { role ->
+                    val destination = if (role == com.example.mytuition.core.domain.model.UserRole.TEACHER || role == com.example.mytuition.core.domain.model.UserRole.ADMIN) {
+                        Routes.TeacherHome
+                    } else {
+                        Routes.Home
+                    }
+                    navController.navigate(destination) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Routes.ForgotPassword) {
+            ForgotPasswordScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateToLogin = {
+                    navController.navigate(Routes.Login) {
+                        popUpTo(Routes.ForgotPassword) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(
+            route = "${Routes.ResetPassword}?token={token}",
+            arguments = listOf(
+                navArgument("token") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { backStackEntry ->
+            val token = backStackEntry.arguments?.getString("token")
+            ResetPasswordScreen(
+                token = token,
+                onResetSuccess = {
+                    navController.navigate(Routes.Login) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Routes.BiometricUnlock) {
+            BiometricUnlockScreen(
+                onUnlockSuccess = { role ->
+                    val destination = if (role == com.example.mytuition.core.domain.model.UserRole.TEACHER || role == com.example.mytuition.core.domain.model.UserRole.ADMIN) {
+                        Routes.TeacherHome
+                    } else {
+                        Routes.Home
+                    }
+                    navController.navigate(destination) {
+                        popUpTo(Routes.BiometricUnlock) { inclusive = true }
+                    }
+                },
+                onUsePasswordFallback = {
+                    navController.navigate(Routes.Login) {
+                        popUpTo(Routes.BiometricUnlock) { inclusive = true }
+                    }
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Routes.SessionsSecurity) {
+            SessionsAndSecurityScreen(
+                onBack = { navController.popBackStack() },
+                onLoggedOut = {
+                    navController.navigate(Routes.Login) {
+                        popUpTo(0) { inclusive = true }
                     }
                 }
             )

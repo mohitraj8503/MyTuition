@@ -8,6 +8,9 @@ import com.example.mytuition.core.data.network.PocketBaseApi
 import com.example.mytuition.core.data.network.PocketBaseClient
 import com.example.mytuition.core.data.repository.*
 import com.example.mytuition.core.domain.repository.AuthRepository
+import com.example.mytuition.feature.auth.AuthSessionRepository
+import com.example.mytuition.feature.auth.PocketBaseAuthSessionRepository
+import com.example.mytuition.feature.auth.SessionStore
 import com.example.mytuition.core.domain.repository.FeeRepository
 import com.example.mytuition.core.domain.repository.HomeworkRepository
 import com.example.mytuition.core.domain.repository.SubjectRepository
@@ -26,6 +29,8 @@ object AppContainer {
         private set
 
     lateinit var authRepository: AuthRepository
+        private set
+    lateinit var authSessionRepository: AuthSessionRepository
         private set
     lateinit var homeworkRepository: HomeworkRepository
         private set
@@ -58,6 +63,7 @@ object AppContainer {
         pocketBaseApi = PocketBaseClient.create(tokenManager)
 
         authRepository = PocketBaseAuthRepository(pocketBaseApi, tokenManager)
+        authSessionRepository = PocketBaseAuthSessionRepository(pocketBaseApi, tokenManager, SessionStore(appContext))
         homeworkRepository = PocketBaseHomeworkRepository(pocketBaseApi, tokenManager, database)
         subjectRepository = PocketBaseSubjectRepository(pocketBaseApi, database)
         homeRepository = PocketBaseHomeRepository(pocketBaseApi, tokenManager, database)

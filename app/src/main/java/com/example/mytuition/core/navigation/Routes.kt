@@ -5,6 +5,12 @@ object Routes {
     const val Onboarding = "onboarding"
     const val Login = "login"
     const val Otp = "otp"
+    const val Signup = "signup"
+    const val OtpVerification = "otp_verification"
+    const val ForgotPassword = "forgot_password"
+    const val ResetPassword = "reset_password"
+    const val BiometricUnlock = "biometric_unlock"
+    const val SessionsSecurity = "sessions_security"
     const val Home = "home"
     const val ClassDetail = "class_detail"
     const val Homework = "homework"
@@ -27,6 +33,12 @@ object Routes {
     const val TeacherProfile = "teacher_profile"
     const val TeacherEarnings = "teacher_earnings"
     const val TeacherRegisterStudent = "teacher_register_student"
+
+    fun otpVerificationRoute(email: String, otpId: String) =
+        "$OtpVerification?email=$email&otpId=$otpId"
+
+    fun resetPasswordRoute(token: String? = null) =
+        if (token != null) "$ResetPassword?token=$token" else ResetPassword
 
     fun classDetailRoute(classId: String) = "class_detail/$classId"
     fun homeworkDetailRoute(homeworkId: String) = "$HomeworkDetail/$homeworkId"

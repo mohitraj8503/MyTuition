@@ -59,6 +59,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun LoginScreen(
     onLoginSuccess: (com.example.mytuition.core.domain.model.UserRole) -> Unit,
+    onNavigateToSignup: () -> Unit = {},
+    onNavigateToForgotPassword: () -> Unit = {},
     viewModel: LoginViewModel = viewModel(
         factory = LoginViewModel.provideFactory(AppContainer.authRepository)
     )
@@ -417,9 +419,26 @@ fun LoginScreen(
                                 }
                             }
 
+                            // Forgot password link (right-aligned, under the password field)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Text(
+                                    text = "Forgot password?",
+                                    style = MyTuitionTypography.LabelMedium.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MyTuitionColors.PrimaryPurple
+                                    ),
+                                    modifier = Modifier
+                                        .clickable(enabled = !isAnyLoading) { onNavigateToForgotPassword() }
+                                        .padding(vertical = 4.dp, horizontal = 4.dp)
+                                )
+                            }
+
                             // Inline Error Message
-                            val displayError = localErrorMessage ?: (state as? LoginUiState.Error)?.message
-                            if (displayError != null) {
+                            val displayError = localErrorMessage ?: (state as? LoginUiState.Error)?.message                            if (displayError != null) {
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text(
                                     text = displayError,
@@ -626,7 +645,7 @@ fun LoginScreen(
                                         color = MyTuitionColors.PrimaryPurple
                                     ),
                                     modifier = Modifier
-                                        .clickable(enabled = !isAnyLoading) { }
+                                        .clickable(enabled = !isAnyLoading) { onNavigateToSignup() }
                                         .padding(vertical = 4.dp)
                                 )
                             }

@@ -122,11 +122,14 @@ object AuthValidators {
     /**
      * Returns an error string for an optional [phone], or null when it is
      * blank (optional) or a valid 10-digit Indian mobile starting with 6–9.
-     * Mirrors the repository-side rule so the error shows inline, before submit.
+     * An optional `+91` / `91` country code is accepted, mirroring the
+     * repository-side rule so the error shows inline, before submit.
      */
     fun phoneError(phone: String?): String? {
         if (phone.isNullOrBlank()) return null
-        val digits = phone.filter { it.isDigit() }
+        var digits = phone.filter { it.isDigit() }
+        // Strip an optional 91 country code (+91 becomes "91" after filtering).
+        if (digits.startsWith("91") && digits.length == 12) digits = digits.substring(2)
         return if (Regex("^[6-9][0-9]{9}$").matches(digits)) null
         else "Please enter a valid 10-digit mobile number"
     }

@@ -67,6 +67,8 @@ fun SignupScreen(
         factory = SignupViewModel.provideFactory(AppContainer.authSessionRepository)
     )
 ) {
+    AuthScreenSecurity()
+
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val form by viewModel.form.collectAsStateWithLifecycle()
     val errors by viewModel.fieldErrors.collectAsStateWithLifecycle()

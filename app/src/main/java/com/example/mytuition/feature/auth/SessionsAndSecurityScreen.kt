@@ -67,6 +67,8 @@ fun SessionsAndSecurityScreen(
         factory = SessionsAndSecurityViewModel.provideFactory(AppContainer.authSessionRepository)
     )
 ) {
+    AuthScreenSecurity()
+
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isMutating by viewModel.isMutating.collectAsStateWithLifecycle()
     val loggedOut by viewModel.loggedOutEverywhere.collectAsStateWithLifecycle()

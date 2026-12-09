@@ -1,5 +1,9 @@
 package com.example.mytuition.feature.auth
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +41,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
@@ -133,6 +139,41 @@ object AuthValidators {
         return if (Regex("^[6-9][0-9]{9}$").matches(digits)) null
         else "Please enter a valid 10-digit mobile number"
     }
+}
+
+/**
+ * Screen-level hardening for auth screens: while the calling screen is
+ * composed, the hosting Activity's window gets [WindowManager.LayoutParams.FLAG_SECURE]
+ * (blocks screenshots and recent-apps thumbnails) and the root view gets
+ * `filterTouchesWhenObscured = true` (blocks tapjacking — taps that arrive
+ * through an overlay window are dropped). Both are undone on dispose, so
+ * the protection is scoped to auth screens only and never leaks into the
+ * rest of the app. Call this as the first statement of an auth screen.
+ *
+ * Deliberately NOT set globally (e.g. in MainActivity): FLAG_SECURE on
+ * every screen would also block legitimate screenshots/sharing elsewhere.
+ */
+@Composable
+fun AuthScreenSecurity() {
+    val activity = LocalContext.current.findActivity()
+    DisposableEffect(activity) {
+        val window = activity?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        val decorView = window?.decorView
+        val previousFilter = decorView?.filterTouchesWhenObscured
+        decorView?.filterTouchesWhenObscured = true
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (previousFilter != null) decorView?.filterTouchesWhenObscured = previousFilter
+        }
+    }
+}
+
+/** Walks up [ContextWrapper]s to the hosting [Activity], or null. */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /**

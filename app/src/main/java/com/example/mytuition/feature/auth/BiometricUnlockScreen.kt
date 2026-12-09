@@ -52,6 +52,8 @@ fun BiometricUnlockScreen(
         factory = BiometricUnlockViewModel.provideFactory(AppContainer.authSessionRepository)
     )
 ) {
+    AuthScreenSecurity()
+
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = context as? Activity

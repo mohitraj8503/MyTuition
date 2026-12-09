@@ -40,6 +40,8 @@ fun ForgotPasswordScreen(
         factory = ForgotPasswordViewModel.provideFactory(AppContainer.authSessionRepository)
     )
 ) {
+    AuthScreenSecurity()
+
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val email by viewModel.email.collectAsStateWithLifecycle()
     val emailError by viewModel.emailError.collectAsStateWithLifecycle()

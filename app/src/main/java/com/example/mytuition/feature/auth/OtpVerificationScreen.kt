@@ -65,6 +65,8 @@ fun OtpVerificationScreen(
         )
     )
 ) {
+    AuthScreenSecurity()
+
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val code by viewModel.code.collectAsStateWithLifecycle()
     val countdown by viewModel.resendCountdown.collectAsStateWithLifecycle()

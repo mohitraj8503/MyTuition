@@ -11,6 +11,44 @@ interface PocketBaseApi {
         @Body body: Map<String, String>
     ): Response<PbAuthResponse>
 
+    // === AUTH SESSION (added for feature/auth; stock PocketBase endpoints) ===
+    // createUser returns the record but NO token — sign in afterwards.
+    @POST("collections/users/records")
+    suspend fun createUser(
+        @Body body: Map<String, Any?>
+    ): Response<PbUserRecord>
+
+    @POST("collections/users/auth-refresh")
+    suspend fun refreshAuth(): Response<PbAuthResponse>
+
+    // Returns {"otpId": "..."}; the repo fails clearly if the shape differs.
+    @POST("collections/users/request-otp")
+    suspend fun requestOtp(
+        @Body body: Map<String, String>
+    ): Response<Map<String, String>>
+
+    @POST("collections/users/auth-with-otp")
+    suspend fun authWithOtp(
+        @Body body: Map<String, String>
+    ): Response<PbAuthResponse>
+
+    // PocketBase returns 204 No Content here, so raw ResponseBody is used
+    // (a Moshi body type would fail parsing the empty body).
+    @POST("collections/users/request-password-reset")
+    suspend fun requestPasswordReset(
+        @Body body: Map<String, String>
+    ): Response<okhttp3.ResponseBody>
+
+    @POST("collections/users/confirm-password-reset")
+    suspend fun confirmPasswordReset(
+        @Body body: Map<String, String>
+    ): Response<okhttp3.ResponseBody>
+
+    @POST("collections/users/request-verification")
+    suspend fun requestVerification(
+        @Body body: Map<String, String>
+    ): Response<okhttp3.ResponseBody>
+
     // === USER RECORD ===
     @GET("collections/users/records/{id}")
     suspend fun getUserRecord(

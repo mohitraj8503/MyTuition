@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -50,6 +51,8 @@ class SessionStore(context: Context) {
         private val DEVICE_ID_KEY = stringPreferencesKey("device_id")
         private val KNOWN_SESSIONS_KEY = stringPreferencesKey("known_sessions")
         private val REVOKED_AT_MILLIS_KEY = longPreferencesKey("revoked_at_millis")
+        private val OTP_FAILED_ATTEMPTS_KEY = intPreferencesKey("otp_failed_attempts")
+        private val OTP_LOCKOUT_UNTIL_MILLIS_KEY = longPreferencesKey("otp_lockout_until_millis")
 
         /** PocketBase's default auth-token lifetime (14 days) as a fallback. */
         const val DEFAULT_TOKEN_TTL_MILLIS: Long = 14L * 24 * 60 * 60 * 1000
@@ -212,6 +215,45 @@ class SessionStore(context: Context) {
     }
 
     /**
+     * OTP brute-force protection (driven by [OtpVerificationViewModel]).
+     *
+     * The counter and the lockout deadline live here so they survive an app
+     * restart: killing the app must not reset a lockout. The counter resets
+     * on a successful verification or when a fresh OTP is requested; the
+     * lockout is cleared when it expires or on success / fresh request.
+     * This is client-side rate limiting only — the server must enforce its
+     * own limits too (see README §6).
+     */
+    suspend fun getOtpFailedAttempts(): Int =
+        dataStore.data.map { it[OTP_FAILED_ATTEMPTS_KEY] ?: 0 }.first()
+
+    /** Increments the failed-OTP counter and returns the new count. */
+    suspend fun recordOtpFailure(): Int {
+        val next = getOtpFailedAttempts() + 1
+        dataStore.edit { prefs -> prefs[OTP_FAILED_ATTEMPTS_KEY] = next }
+        return next
+    }
+
+    /** Resets the failed-OTP counter to zero (success or fresh OTP request). */
+    suspend fun resetOtpFailures() {
+        dataStore.edit { prefs -> prefs[OTP_FAILED_ATTEMPTS_KEY] = 0 }
+    }
+
+    /** Epoch millis until which OTP verification is locked out, or null when never locked. */
+    suspend fun getOtpLockoutUntilMillis(): Long? =
+        dataStore.data.map { it[OTP_LOCKOUT_UNTIL_MILLIS_KEY] }.first()
+
+    /** Records a lockout until [millis] (epoch millis). */
+    suspend fun setOtpLockoutUntil(millis: Long) {
+        dataStore.edit { prefs -> prefs[OTP_LOCKOUT_UNTIL_MILLIS_KEY] = millis }
+    }
+
+    /** Clears the lockout (expired, or reset by a success / fresh OTP request). */
+    suspend fun clearOtpLockout() {
+        dataStore.edit { prefs -> prefs.remove(OTP_LOCKOUT_UNTIL_MILLIS_KEY) }
+    }
+
+    /**
      * Clears all session metadata (expiry, refresh stamps, biometric flag,
      * known devices, revocation marker) — but NOT the device id, which is
      * stable per install and must survive logout so the next sign-in is
@@ -226,6 +268,8 @@ class SessionStore(context: Context) {
             prefs.remove(BIOMETRIC_ENABLED_KEY)
             prefs.remove(KNOWN_SESSIONS_KEY)
             prefs.remove(REVOKED_AT_MILLIS_KEY)
+            prefs.remove(OTP_FAILED_ATTEMPTS_KEY)
+            prefs.remove(OTP_LOCKOUT_UNTIL_MILLIS_KEY)
         }
     }
 

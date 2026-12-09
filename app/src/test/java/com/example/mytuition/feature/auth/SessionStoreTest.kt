@@ -207,6 +207,39 @@ class SessionStoreTest {
         assertNull(store.getRevokedAt())
     }
 
+    // ---- OTP lockout ----
+
+    @Test
+    fun `otp failures - recordOtpFailure counts up and resetOtpFailures clears`() = runTest {
+        val store = SessionStore(context)
+        assertEquals(0, store.getOtpFailedAttempts())
+        assertEquals(1, store.recordOtpFailure())
+        assertEquals(2, store.recordOtpFailure())
+        assertEquals(2, store.getOtpFailedAttempts())
+        store.resetOtpFailures()
+        assertEquals(0, store.getOtpFailedAttempts())
+    }
+
+    @Test
+    fun `otp lockout - set/get/clear round-trip`() = runTest {
+        val store = SessionStore(context)
+        assertNull(store.getOtpLockoutUntilMillis())
+        store.setOtpLockoutUntil(1_700_000_300_000L)
+        assertEquals(1_700_000_300_000L, store.getOtpLockoutUntilMillis())
+        store.clearOtpLockout()
+        assertNull(store.getOtpLockoutUntilMillis())
+    }
+
+    @Test
+    fun `otp lockout - clear() wipes failures and lockout`() = runTest {
+        val store = SessionStore(context)
+        store.recordOtpFailure()
+        store.setOtpLockoutUntil(1_700_000_300_000L)
+        store.clear()
+        assertEquals(0, store.getOtpFailedAttempts())
+        assertNull(store.getOtpLockoutUntilMillis())
+    }
+
     // ---- clear ----
 
     @Test

@@ -68,11 +68,13 @@ fun OtpVerificationScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val code by viewModel.code.collectAsStateWithLifecycle()
     val countdown by viewModel.resendCountdown.collectAsStateWithLifecycle()
+    val lockoutSeconds by viewModel.lockoutRemainingSeconds.collectAsStateWithLifecycle()
 
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     val isVerifying = state is OtpUiState.Verifying
     val isResending = state is OtpUiState.Resending
+    val isLockedOut = lockoutSeconds > 0
 
     LaunchedEffect(state) {
         if (state is OtpUiState.Success) {
@@ -103,7 +105,7 @@ fun OtpVerificationScreen(
             BasicTextField(
                 value = code,
                 onValueChange = viewModel::onCodeChange,
-                enabled = !isVerifying,
+                enabled = !isVerifying && !isLockedOut,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 cursorBrush = SolidColor(Color.Transparent),
@@ -148,7 +150,15 @@ fun OtpVerificationScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        if (state is OtpUiState.Error) {
+        // Lockout message takes precedence over a generic error: when the
+        // user returns to an already-locked-out screen the ViewModel state
+        // is Idle, so without this the disabled UI would have no explanation.
+        if (isLockedOut) {
+            AuthErrorText(
+                text = "Too many attempts. Try again in ${OtpManager.formatRemaining(lockoutSeconds)}."
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        } else if (state is OtpUiState.Error) {
             AuthErrorText(text = (state as OtpUiState.Error).message)
             Spacer(modifier = Modifier.height(12.dp))
         }
@@ -156,7 +166,7 @@ fun OtpVerificationScreen(
         AuthLoadingButton(
             text = "Verify",
             loading = isVerifying,
-            enabled = code.length == 6,
+            enabled = code.length == 6 && !isLockedOut,
             onClick = {
                 focusManager.clearFocus()
                 viewModel.verify()
@@ -190,7 +200,7 @@ fun OtpVerificationScreen(
                         fontWeight = FontWeight.SemiBold,
                         color = MyTuitionColors.PrimaryPurple
                     ),
-                    modifier = Modifier.clickable(enabled = !isResending) {
+                    modifier = Modifier.clickable(enabled = !isResending && !isLockedOut) {
                         viewModel.resend()
                     }
                 )

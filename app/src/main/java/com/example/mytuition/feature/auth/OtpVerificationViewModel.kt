@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.mytuition.core.domain.model.UserRole
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +38,7 @@ class OtpVerificationViewModel(
 ) : ViewModel() {
 
     private val otpManager = OtpManager(appContext.applicationContext, viewModelScope)
+    private val sessionStore = SessionStore(appContext.applicationContext)
 
     private val _uiState = MutableStateFlow<OtpUiState>(OtpUiState.Idle)
     val uiState: StateFlow<OtpUiState> = _uiState.asStateFlow()
@@ -47,6 +50,16 @@ class OtpVerificationViewModel(
     /** Seconds remaining before the code can be resent (0 = resend allowed). */
     val resendCountdown: StateFlow<Int> = otpManager.secondsRemaining
 
+    /**
+     * Seconds left on the brute-force lockout (0 = not locked out). The
+     * deadline is persisted in [SessionStore], so a lockout survives an
+     * app restart; this flow is just the live countdown for the UI.
+     */
+    private val _lockoutRemainingSeconds = MutableStateFlow(0)
+    val lockoutRemainingSeconds: StateFlow<Int> = _lockoutRemainingSeconds.asStateFlow()
+
+    private var lockoutTickerJob: Job? = null
+
     init {
         otpManager.startCooldown()
         otpManager.startSmsRetriever()
@@ -56,6 +69,16 @@ class OtpVerificationViewModel(
                     onSmsCodeReceived(autoCode)
                     otpManager.consumeAutoReadCode()
                 }
+            }
+        }
+        // Restore a lockout that was still running when the app died. A
+        // stale (already-expired) deadline is cleared, not honoured.
+        viewModelScope.launch {
+            val until = sessionStore.getOtpLockoutUntilMillis()
+            if (until != null && until > System.currentTimeMillis()) {
+                startLockoutTicker(until)
+            } else if (until != null) {
+                sessionStore.clearOtpLockout()
             }
         }
     }
@@ -94,33 +117,92 @@ class OtpVerificationViewModel(
             return
         }
         if (_uiState.value is OtpUiState.Verifying) return
+        if (_lockoutRemainingSeconds.value > 0) {
+            _uiState.value = OtpUiState.Error(lockoutMessage(_lockoutRemainingSeconds.value))
+            return
+        }
         viewModelScope.launch {
             _uiState.value = OtpUiState.Verifying
             val result = authSessionRepository.verifyOtp(otpId, current)
             if (result.isSuccess) {
                 val session = result.getOrNull()
                 if (session != null) {
+                    sessionStore.resetOtpFailures()
+                    sessionStore.clearOtpLockout()
+                    cancelLockoutTicker()
                     _uiState.value = OtpUiState.Success(session)
                 } else {
                     _uiState.value = OtpUiState.Error("Verification failed. Please try again.")
                 }
             } else {
-                val message = result.exceptionOrNull()?.message
-                    ?: "That code didn't work. Please check and try again."
-                _uiState.value = OtpUiState.Error(message)
+                val failures = sessionStore.recordOtpFailure()
+                if (OtpManager.shouldLockOut(failures)) {
+                    val until = OtpManager.lockoutUntilMillis(System.currentTimeMillis())
+                    sessionStore.setOtpLockoutUntil(until)
+                    sessionStore.resetOtpFailures()
+                    // Set the countdown synchronously: the ticker updates it
+                    // asynchronously, and the error below must not read 0.
+                    val remainingSeconds = ((until - System.currentTimeMillis()) / 1000L)
+                        .toInt().coerceAtLeast(0)
+                    _lockoutRemainingSeconds.value = remainingSeconds
+                    startLockoutTicker(until)
+                    _uiState.value = OtpUiState.Error(lockoutMessage(remainingSeconds))
+                } else {
+                    val remaining = OtpManager.MAX_FAILED_ATTEMPTS - failures
+                    val message = result.exceptionOrNull()?.message
+                        ?: "That code didn't work. Please check and try again."
+                    _uiState.value = OtpUiState.Error(
+                        "$message ($remaining ${if (remaining == 1) "attempt" else "attempts"} left)"
+                    )
+                }
             }
         }
+    }
+
+    /** User-facing lockout message with the live M:SS countdown. */
+    private fun lockoutMessage(remainingSeconds: Int): String =
+        "Too many incorrect attempts. Try again in ${OtpManager.formatRemaining(remainingSeconds)}."
+
+    /** Ticks [_lockoutRemainingSeconds] down to zero, then clears the lockout. */
+    private fun startLockoutTicker(untilMillis: Long) {
+        lockoutTickerJob?.cancel()
+        lockoutTickerJob = viewModelScope.launch {
+            while (true) {
+                val remaining = ((untilMillis - System.currentTimeMillis()) / 1000L)
+                    .toInt().coerceAtLeast(0)
+                _lockoutRemainingSeconds.value = remaining
+                if (remaining <= 0) break
+                delay(1_000L)
+            }
+            sessionStore.clearOtpLockout()
+            if (_uiState.value is OtpUiState.Error) _uiState.value = OtpUiState.Idle
+        }
+    }
+
+    private fun cancelLockoutTicker() {
+        lockoutTickerJob?.cancel()
+        lockoutTickerJob = null
+        _lockoutRemainingSeconds.value = 0
     }
 
     /** Requests a fresh code and restarts the 60s countdown. */
     fun resend() {
         if (otpManager.secondsRemaining.value > 0) return
         if (_uiState.value is OtpUiState.Resending) return
+        // A lockout also blocks resending: otherwise a fresh code would
+        // reset the counter and the lockout could be bypassed for free.
+        if (_lockoutRemainingSeconds.value > 0) {
+            _uiState.value = OtpUiState.Error(lockoutMessage(_lockoutRemainingSeconds.value))
+            return
+        }
         viewModelScope.launch {
             _uiState.value = OtpUiState.Resending
             val result = authSessionRepository.resendOtp(email)
             if (result.isSuccess) {
                 _code.value = ""
+                sessionStore.resetOtpFailures()
+                sessionStore.clearOtpLockout()
+                cancelLockoutTicker()
                 _uiState.value = OtpUiState.Idle
                 otpManager.startCooldown()
             } else {
@@ -137,6 +219,7 @@ class OtpVerificationViewModel(
 
     override fun onCleared() {
         otpManager.cancel()
+        lockoutTickerJob?.cancel()
         super.onCleared()
     }
 

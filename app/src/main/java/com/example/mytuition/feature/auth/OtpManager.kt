@@ -50,6 +50,30 @@ class OtpManager(
         /** OTP codes are exactly this many digits. */
         const val OTP_LENGTH: Int = 6
 
+        /** Failed verifications that trigger a lockout. */
+        const val MAX_FAILED_ATTEMPTS: Int = 5
+
+        /** Lockout length after [MAX_FAILED_ATTEMPTS] failures. */
+        const val LOCKOUT_DURATION_MILLIS: Long = 5L * 60L * 1000L
+
+        /** True when [failedAttempts] reaches the lockout threshold. */
+        fun shouldLockOut(failedAttempts: Int): Boolean =
+            failedAttempts >= MAX_FAILED_ATTEMPTS
+
+        /** Lockout deadline for a failure at [nowMillis] (epoch millis). */
+        fun lockoutUntilMillis(nowMillis: Long): Long =
+            nowMillis + LOCKOUT_DURATION_MILLIS
+
+        /**
+         * Formats [seconds] as M:SS ("5:00", "1:05", "0:09") for the lockout
+         * countdown. Built manually (not `String.format`) so the digits are
+         * locale-independent.
+         */
+        fun formatRemaining(seconds: Int): String {
+            val s = seconds.coerceAtLeast(0)
+            return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+        }
+
         private const val TAG = "OtpManager"
 
         private val CODE_REGEX = Regex("\\b\\d{$OTP_LENGTH}\\b")

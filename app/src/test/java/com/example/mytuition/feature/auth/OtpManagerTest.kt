@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,6 +40,32 @@ class OtpManagerTest {
     fun `constants - OTP is 6 digits and the resend cooldown is 60 seconds`() {
         assertEquals(6, OtpManager.OTP_LENGTH)
         assertEquals(60, OtpManager.RESEND_COOLDOWN_SECONDS)
+    }
+
+    // ---- lockout policy (pure companion helpers) ----
+
+    @Test
+    fun `lockout policy - 5 failures lock out, fewer do not`() {
+        assertFalse(OtpManager.shouldLockOut(0))
+        assertFalse(OtpManager.shouldLockOut(4))
+        assertTrue(OtpManager.shouldLockOut(5))
+        assertTrue(OtpManager.shouldLockOut(6))
+    }
+
+    @Test
+    fun `lockout policy - deadline is exactly 5 minutes after the failure`() {
+        assertEquals(5, OtpManager.MAX_FAILED_ATTEMPTS)
+        assertEquals(5L * 60L * 1000L, OtpManager.LOCKOUT_DURATION_MILLIS)
+        assertEquals(1_000L + 5L * 60L * 1000L, OtpManager.lockoutUntilMillis(1_000L))
+    }
+
+    @Test
+    fun `formatRemaining - M SS with zero-padded seconds`() {
+        assertEquals("5:00", OtpManager.formatRemaining(300))
+        assertEquals("1:05", OtpManager.formatRemaining(65))
+        assertEquals("0:09", OtpManager.formatRemaining(9))
+        assertEquals("0:00", OtpManager.formatRemaining(0))
+        assertEquals("0:00", OtpManager.formatRemaining(-5))
     }
 
     // ---- code validation ----

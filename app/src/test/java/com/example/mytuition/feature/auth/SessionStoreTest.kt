@@ -29,7 +29,7 @@ import java.util.Base64
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class SessionStoreTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
@@ -221,7 +221,7 @@ class SessionStoreTest {
     }
 
     @Test
-    fun `otp lockout - set/get/clear round-trip`() = runTest {
+    fun `otp lockout - persists and clears`() = runTest {
         val store = SessionStore(context)
         assertNull(store.getOtpLockoutUntilMillis())
         store.setOtpLockoutUntil(1_700_000_300_000L)

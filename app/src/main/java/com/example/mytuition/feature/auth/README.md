@@ -5,11 +5,10 @@ session-management system for MyTuition, backed by PocketBase.
 
 > **Status:** implemented on branch `feat/authentication-session-system`,
 > for the TechTomorrow 24-hour internship sprint (PR due 10 Dec 2026, 22:00 IST).
-> Tests: 113 unit tests, all written to run on the JVM / Robolectric with no
-> server. **Not yet run in CI here** — the Gradle build was running in
-> parallel while these files were written, so run
-> `./gradlew testDebugUnitTest --tests "com.example.mytuition.feature.auth.*"`
-> before merging.
+> Tests: 126 auth unit tests across seven files; all 136 project unit tests
+> passed with `gradlew.bat testDebugUnitTest`. `lintDebug` and
+> `assembleDebug` also completed successfully. Android lint still reports
+> warnings, but no errors.
 
 ## What it is
 
@@ -154,15 +153,9 @@ Every file in `app/src/main/java/com/example/mytuition/feature/auth/`:
    `email`, `password`, `passwordConfirm`, `name` — the field set the
    `users` collection is known to accept. `role` and `phone` are collected
    and validated but **not sent** (see Known limitations).
-4. Create returns a record but **no token**, so the repository immediately
-   signs in with the same credentials (`POST .../auth-with-password`).
-   If sign-in fails, the error says "Account created, but sign-in failed…"
-   instead of a generic failure — the account exists, the user just needs
-   to sign in.
-5. On success the token + expiry are persisted in both stores, this device
-   is recorded as a known session, and the ViewModel requests an OTP
-   (`requestOtp`) so the new account verifies its email before use.
-   The app navigates to the OTP screen with the returned `otpId`.
+4. `signUp()` creates the account without authenticating it. The ViewModel
+   then requests an OTP (`requestOtp`) and navigates to the OTP screen with
+   the returned `otpId`. No session is saved before the email is verified.
 
 ### OTP verification
 
@@ -211,13 +204,10 @@ Every file in `app/src/main/java/com/example/mytuition/feature/auth/`:
 
 ### Login (password)
 
-`LoginScreen` / `LoginViewModel` are **pre-existing** and still use the
-legacy `AuthRepository` (username/password, Google, GitHub, demo modes).
-This branch only added two navigation callbacks to `LoginScreen` (Sign up,
-Forgot password). The new module's `AuthSessionRepository.signIn()` exists
-and is fully tested, but the login screen does **not** call it yet —
-unifying password login onto `AuthSessionRepository` is follow-up work,
-not part of this PR. (That is also why the login flow has no new tests.)
+Username/password login now uses `AuthSessionRepository.signIn()`, so the
+new encrypted token/session persistence is shared with OTP verification.
+Google, GitHub, and demo login remain on the pre-existing `AuthRepository`
+paths. The login screen also links to sign-up and password recovery.
 
 ### Token refresh
 
@@ -340,9 +330,9 @@ and demo-login behaviour are untouched.
    reject `+91` numbers that `SignupValidator` accepts; it now strips an
    optional `91` country code first, matching `SignupValidator`
    (commit `852bd4b`, covered by `AuthValidatorsTest`).
-7. **Password login still uses the legacy `AuthRepository`.**
-   `AuthSessionRepository.signIn()` exists and is tested, but
-   `LoginScreen` doesn't call it yet — unifying login is follow-up work.
+7. **Google, GitHub, and demo login remain on the legacy `AuthRepository`.**
+   Username/password login uses `AuthSessionRepository` and the new
+   encrypted session persistence.
 8. **Known sessions are local-only.** PocketBase exposes no "list my
    sessions" endpoint, so the devices list is what this device remembers,
    not server truth.

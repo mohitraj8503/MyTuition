@@ -18,7 +18,7 @@ sealed interface SignupUiState {
      * Signup succeeded. [otpId] is the OTP request id returned by
      * [AuthSessionRepository.requestOtp] — the OTP screen needs it to verify.
      */
-    data class Success(val session: AuthSessionData, val otpId: String) : SignupUiState
+    data class Success(val email: String, val otpId: String) : SignupUiState
     data class Error(val message: String) : SignupUiState
 }
 
@@ -150,20 +150,21 @@ class SignupViewModel(
                 _uiState.value = SignupUiState.Error(message)
                 return@launch
             }
-            val session = signupResult.getOrNull()
-            if (session == null) {
-                _uiState.value = SignupUiState.Error("Couldn't create your account. Please try again.")
-                return@launch
-            }
             // Fresh accounts verify their email via OTP before use.
-            val otpResult = authSessionRepository.requestOtp(session.email)
+            val email = f.email.trim()
+            val otpResult = authSessionRepository.requestOtp(email)
             if (otpResult.isFailure) {
                 val message = otpResult.exceptionOrNull()?.message
                     ?: "Account created, but we couldn't send the verification code. Please try signing in."
                 _uiState.value = SignupUiState.Error(message)
                 return@launch
             }
-            _uiState.value = SignupUiState.Success(session, otpResult.getOrNull()!!.otpId)
+            val otpId = otpResult.getOrNull()?.otpId
+            if (otpId.isNullOrBlank()) {
+                _uiState.value = SignupUiState.Error("Account created, but no verification request was returned. Please try signing in.")
+                return@launch
+            }
+            _uiState.value = SignupUiState.Success(email, otpId)
         }
     }
 

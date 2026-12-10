@@ -1,5 +1,6 @@
 package com.example.mytuition
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,7 +14,12 @@ class MainActivity : ComponentActivity() {
 
     // Request highest available refresh rate (60/90/120Hz)
     try {
-      val display = display
+      @Suppress("DEPRECATION")
+      val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        this.display
+      } else {
+        windowManager.defaultDisplay
+      }
       val supportedModes = display?.supportedModes ?: emptyArray()
       val highestRefreshRateMode = supportedModes.maxByOrNull { it.refreshRate }
       highestRefreshRateMode?.let {

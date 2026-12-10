@@ -26,6 +26,9 @@ import java.io.IOException
 import java.util.Base64
 import java.util.UUID
 
+private fun <T> errorResponse(code: Int, message: String): Response<T> =
+    Response.error(code, """{"message":"$message"}""".toResponseBody("application/json".toMediaType()))
+
 /**
  * Tests for [PocketBaseAuthSessionRepository] with a fake [PocketBaseApi]:
  * no server and no network. The repository's real collaborators are used
@@ -46,7 +49,7 @@ import java.util.UUID
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class PocketBaseAuthSessionRepositoryTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
@@ -54,14 +57,14 @@ class PocketBaseAuthSessionRepositoryTest {
     // ---- fake API ----
 
     private class FakePocketBaseApi : PocketBaseApi {
-        var loginResult: Response<PbAuthResponse> = error(401, "Invalid credentials")
+        var loginResult: Response<PbAuthResponse> = errorResponse(401, "Invalid credentials")
         var loginError: Throwable? = null
         var createUserResult: Response<PbUserRecord> =
             Response.success(PbUserRecord(id = "user_1", email = "akhil@example.com", name = "Akhil"))
-        var refreshResult: Response<PbAuthResponse> = error(401, "Invalid credentials")
+        var refreshResult: Response<PbAuthResponse> = errorResponse(401, "Invalid credentials")
         var requestOtpResult: Response<Map<String, String>> =
             Response.success(mapOf("otpId" to "otp_123"))
-        var authWithOtpResult: Response<PbAuthResponse> = error(401, "Invalid code")
+        var authWithOtpResult: Response<PbAuthResponse> = errorResponse(401, "Invalid code")
         var requestPasswordResetResult: Response<ResponseBody> =
             Response.success("".toResponseBody())
         var confirmPasswordResetResult: Response<ResponseBody> =
@@ -225,9 +228,6 @@ class PocketBaseAuthSessionRepositoryTest {
 
     // ---- helpers ----
 
-    private fun <T> error(code: Int, message: String): Response<T> =
-        Response.error(code, """{"message":"$message"}""".toResponseBody("application/json".toMediaType()))
-
     /** Minimal unsigned JWT whose payload carries only an `exp` claim. */
     private fun fakeJwt(expSeconds: Long): String {
         val encoder = Base64.getUrlEncoder().withoutPadding()
@@ -335,33 +335,21 @@ class PocketBaseAuthSessionRepositoryTest {
     // ---- signUp: server interaction ----
 
     @Test
-    fun `signUp - success creates the user, signs in, and sends only the four known-safe fields`() = runTest {
+    fun `signUp - creates the user without creating a session and sends only known-safe fields`() = runTest {
         val h = newHarness()
-        val expSeconds = System.currentTimeMillis() / 1000 + 14 * 24 * 3600
-        h.api.loginResult = Response.success(authResponse("STUDENT", expSeconds))
         val result = h.repo.signUp(validSignupRequest())
         assertTrue(result.isSuccess)
-        val session = result.getOrNull()!!
-        assertEquals("user_1", session.uid)
-        assertEquals("Akhil", session.name)
-        assertEquals("akhil@example.com", session.email)
-        assertEquals(UserRole.STUDENT, session.role)
-        assertEquals(expSeconds * 1000L, session.tokenExpiresAtMillis)
-        assertFalse(session.isDemo)
         // Role and phone are collected by the UI but NOT sent to PocketBase.
         assertEquals(setOf("email", "password", "passwordConfirm", "name"), h.api.lastCreateBody!!.keys)
-        assertEquals("akhil@example.com", h.api.lastLoginBody!!["identity"])
-        // The session is persisted: getCurrentSession sees it.
-        assertEquals("user_1", h.repo.getCurrentSession()!!.uid)
-        // This device is recorded as a known session.
-        assertEquals(1, h.repo.getKnownSessions().size)
-        assertTrue(h.repo.getKnownSessions().single().isCurrent)
+        assertEquals(0, h.api.loginCalls)
+        assertNull(h.repo.getCurrentSession())
+        assertTrue(h.repo.getKnownSessions().isEmpty())
     }
 
     @Test
     fun `signUp - duplicate email surfaces the friendly already-exists message`() = runTest {
         val h = newHarness()
-        h.api.createUserResult = error(400, "Failed to create record: email already exists")
+        h.api.createUserResult = errorResponse(400, "Failed to create record: email already exists")
         val result = h.repo.signUp(validSignupRequest())
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()!!.message!!.contains("already exists"))
@@ -369,12 +357,13 @@ class PocketBaseAuthSessionRepositoryTest {
     }
 
     @Test
-    fun `signUp - account created but sign-in failed says so explicitly`() = runTest {
+    fun `signUp - account creation does not require or persist a password session`() = runTest {
         val h = newHarness()
-        h.api.loginResult = error(401, "Invalid credentials")
+        h.api.loginResult = errorResponse(401, "Invalid credentials")
         val result = h.repo.signUp(validSignupRequest())
-        assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull()!!.message!!.contains("Account created, but sign-in failed"))
+        assertTrue(result.isSuccess)
+        assertEquals(0, h.api.loginCalls)
+        assertNull(h.repo.getCurrentSession())
     }
 
     // ---- signIn ----
@@ -507,7 +496,7 @@ class PocketBaseAuthSessionRepositoryTest {
     @Test
     fun `requestPasswordReset - server message is surfaced on failure`() = runTest {
         val h = newHarness()
-        h.api.requestPasswordResetResult = error(400, "Rate limited, try later")
+        h.api.requestPasswordResetResult = errorResponse(400, "Rate limited, try later")
         val result = h.repo.requestPasswordReset("akhil@example.com")
         assertTrue(result.isFailure)
         assertEquals("Rate limited, try later", result.exceptionOrNull()!!.message)

@@ -21,6 +21,7 @@ import com.example.mytuition.feature.subjects.SubjectsScreen
 @Composable
 fun MainScreen(
     onLogout: () -> Unit,
+    onNavigateToSecurity: () -> Unit = {},
     onNavigateToClassDetail: (String) -> Unit = {},
     onNavigateToHomeworkDetail: (String) -> Unit = {},
     onNavigateToSubjectDetail: (String) -> Unit = {}
@@ -52,7 +53,10 @@ fun MainScreen(
                 )
                 1 -> CalendarScreen()
                 2 -> HomeworkScreen(onNavigateToDetail = onNavigateToHomeworkDetail)
-                3 -> ProfileScreen(onLogout = onLogout)
+                3 -> ProfileScreen(
+                    onLogout = onLogout,
+                    onNavigateToSecurity = onNavigateToSecurity
+                )
             }
         }
 

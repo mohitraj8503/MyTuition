@@ -21,8 +21,8 @@ Both are written on every successful auth and both are cleared on logout.
 
 - **Sign-up** — validated form (name / email / 5-rule password / optional
   Indian mobile / role) with a live password-strength meter; creates the
-  PocketBase user, signs in to obtain the token (create returns no token),
-  then requests an OTP for email verification.
+  PocketBase user, requests an OTP, and does not persist a session until OTP
+  verification succeeds.
 - **OTP verification** — 6-digit code, 60-second resend cooldown, SMS
   auto-read via Play Services SMS Retriever (no SMS permission); resend
   is a fresh `request-otp`, which invalidates the previous code.
@@ -57,32 +57,32 @@ Both are written on every successful auth and both are cleared on logout.
 
 ## Files changed
 
-### New — module (`app/src/main/java/com/example/mytuition/feature/auth/`)
+### Authentication source (`app/src/main/java/com/example/mytuition/feature/auth/`)
 
 | File | Non-blank lines |
 |---|---|
 | `AuthSessionModels.kt` | 67 |
 | `AuthSessionRepository.kt` | 68 |
-| `PocketBaseAuthSessionRepository.kt` | 445 |
+| `PocketBaseAuthSessionRepository.kt` | 441 |
 | `SignupValidator.kt` | 96 |
-| `OtpManager.kt` | 151 |
-| `SessionStore.kt` | 210 |
+| `OtpManager.kt` | 167 |
+| `SessionStore.kt` | 248 |
 | `TokenRefresh.kt` | 34 |
-| `BiometricManager.kt` | 126 |
-| `AuthUiCommon.kt` | 402 |
-| `SignupScreen.kt` / `SignupViewModel.kt` | 295 / 163 |
-| `OtpVerificationScreen.kt` / `OtpVerificationViewModel.kt` | 199 / 142 |
-| `ForgotPasswordScreen.kt` / `ForgotPasswordViewModel.kt` | 106 / 68 |
-| `ResetPasswordScreen.kt` / `ResetPasswordViewModel.kt` | 167 / 100 |
-| `BiometricUnlockScreen.kt` / `BiometricUnlockViewModel.kt` | 147 / 88 |
-| `SessionsAndSecurityScreen.kt` / `SessionsAndSecurityViewModel.kt` | 373 / 109 |
-| **New module code subtotal** | **3,556** |
+| `BiometricManager.kt` | 128 |
+| `AuthUiCommon.kt` | 444 |
+| `SignupScreen.kt` / `SignupViewModel.kt` | 296 / 164 |
+| `OtpVerificationScreen.kt` / `OtpVerificationViewModel.kt` | 210 / 220 |
+| `ForgotPasswordScreen.kt` / `ForgotPasswordViewModel.kt` | 107 / 68 |
+| `ResetPasswordScreen.kt` / `ResetPasswordViewModel.kt` | 168 / 100 |
+| `BiometricUnlockScreen.kt` / `BiometricUnlockViewModel.kt` | 148 / 88 |
+| `SessionsAndSecurityScreen.kt` / `SessionsAndSecurityViewModel.kt` | 374 / 109 |
+| **New authentication code subtotal** | **3,745** |
 
 ### Modified — pre-existing files
 
 | File | Change |
 |---|---|
-| `feature/auth/LoginScreen.kt` | +25/−3: Sign-up + Forgot-password navigation callbacks and link. The login screen itself is pre-existing; password login still uses the legacy `AuthRepository`. |
+| `feature/auth/LoginScreen.kt` / `LoginViewModel.kt` | Sign-up + Forgot-password navigation; username/password uses the new session repository. Google, GitHub and demo providers retain their existing repository paths. |
 | `core/data/local/TokenManager.kt` | Migrated from plain DataStore to `EncryptedSharedPreferences` (security-crypto 1.1.0-alpha07). Constructor now takes `Context`; public API unchanged; one-time migration copies existing values from the old `mytuition_prefs` DataStore, then clears it. Fail-closed: Keystore unavailable throws, no plaintext fallback. |
 | `gradle/libs.versions.toml` + `app/build.gradle.kts` | `play-services-auth-api-phone:18.0.0` (SMS Retriever); `androidx.security:security-crypto:1.1.0-alpha07` (token encryption) |
 | `core/data/network/PocketBaseApi.kt` | +38 lines: 7 new endpoints (`createUser`, `refreshAuth`, `requestOtp`, `authWithOtp`, `requestPasswordReset`, `confirmPasswordReset`, `requestVerification`) |
@@ -162,18 +162,17 @@ Run: `./gradlew testDebugUnitTest --tests "com.example.mytuition.feature.auth.*"
 - `PocketBaseAuthSessionRepositoryTest` (34, Robolectric) — fake
   `PocketBaseApi`, real `TokenManager` + `SessionStore`: client-side
   validation fails with zero network calls; sign-up sends only the four
-  known-safe fields; duplicate-email and account-created-but-sign-in-
-  failed messages; role mapping (incl. unknown → STUDENT); OTP
+  known-safe fields and does not save a session before OTP verification;
+  duplicate-email errors; role mapping (incl. unknown → STUDENT); OTP
   `otpId`/`otp_id` handling and missing-`otpId` failure; password-reset
   flows; refresh + `ensureFreshSession` (fresh = no refresh call,
   expiring in 2 min = refresh); logout clears the session;
   logout-everywhere records the `revokedAt` marker.
 
-**Status: tests were written but NOT executed in this session** — the
-VM's Gradle daemon is blocked (Java loopback TCP), so no compile or
-test run is possible here; `./gradlew testDebugUnitTest` must be run
-(and pass) on a real machine before merging. Robolectric tests are
-pinned to `@Config(sdk = [35])`.
+**Verification:** `gradlew.bat testDebugUnitTest` passed all 136 project
+unit tests, including all 126 tests in this module. `gradlew.bat lintDebug
+assembleDebug` also succeeded; lint reports warnings but no errors. Robolectric
+tests are pinned to `@Config(sdk = [35])`.
 
 **Not covered by automated tests (manual verification needed):** SMS
 Retriever auto-read on a real device, the system biometric prompt,
@@ -185,27 +184,12 @@ thumbnail) on the six auth screens.
 
 ## Honest LOC count
 
-Counted with `find … -name '*.kt' | xargs grep -cve '^\s*$'`
-(non-blank Kotlin lines):
-
-| Scope | Non-blank lines |
-|---|---|
-| Whole `feature/auth/` folder (incl. pre-existing login files) | 4,597 |
-| **Genuinely new module code (21 new files)** | **3,744** |
-| Pre-existing `LoginScreen.kt` + `LoginViewModel.kt` in the same folder (only +25/−3 lines changed here) | 853 |
-| Tests (7 files, 126 tests) | 1,450 |
-| Docs (4 markdown files) | 972 |
-
-**The sprint target was 5,000–7,000+ LOC. The honest count is below
-that: 3,744 non-blank lines of new module code (4,597 if you count the
-pre-existing login screen + ViewModel that this module lives next to).
-We are not padding the number.** What the 3,744 lines cover: the full
-repository + all six flows + all screens/ViewModels + shared UI kit +
-pure validators/managers + the security hardening (token encryption,
-OTP lockout, FLAG_SECURE). What would close the gap honestly (not in
-this PR): unifying password login onto `AuthSessionRepository` (replacing
-the legacy login path), a `requestVerification` email-verification flow,
-and ViewModel tests with a fake repository.
+Counted as non-blank Kotlin lines in the current `feature/auth/` folder,
+including the pre-existing login screen and ViewModel: **4,606 lines**.
+The sprint target was 5,000–7,000+ lines of real working code, so this
+count is below target. Tests and documentation are separate and are not
+included in the production-source count. The count is not padded with
+generated code or boilerplate.
 
 ## Known limitations
 
@@ -225,9 +209,8 @@ and ViewModel tests with a fake repository.
 6. **FIXED — `AuthValidators.phoneError` rejects `+91` numbers** that
    `SignupValidator` accepts. It now strips an optional `91` country
    code first (commit `852bd4b`, covered by `AuthValidatorsTest`).
-7. **Password login still uses the legacy `AuthRepository`**;
-   `AuthSessionRepository.signIn()` exists and is tested but the login
-   screen doesn't call it yet.
+7. **Google, GitHub, and demo login retain the legacy `AuthRepository`**;
+   username/password login uses `AuthSessionRepository`.
 8. **Known sessions are local-only** — PocketBase has no "list my
    sessions" endpoint.
 9. **Reset success doesn't prove the email exists** (PocketBase

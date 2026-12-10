@@ -81,7 +81,7 @@ fun SignupScreen(
     LaunchedEffect(state) {
         if (state is SignupUiState.Success) {
             val success = state as SignupUiState.Success
-            onSignupSuccess(success.session.email, success.otpId)
+            onSignupSuccess(success.email, success.otpId)
             viewModel.resetState()
         }
     }

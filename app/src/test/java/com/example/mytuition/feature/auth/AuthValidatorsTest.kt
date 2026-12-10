@@ -89,15 +89,8 @@ class AuthValidatorsTest {
     }
 
     @Test
-    fun `phoneError - plus-91 prefix is rejected here even though SignupValidator accepts it`() {
-        // Known inconsistency (see README): this UI-side check strips to
-        // digits only, so "+91 9876543210" becomes 12 digits and fails,
-        // while SignupValidator.isValidPhone accepts the +91 prefix. The
-        // screen's validateAll() uses this check, so a +91 number is
-        // blocked on the signup screen even though the repository would
-        // accept it — users must enter the bare 10-digit number for now.
-        // Test documents the current behaviour; fix by aligning this
-        // check with SignupValidator.
-        assertTrue(AuthValidators.phoneError("+919876543210")!!.isNotBlank())
+    fun `phoneError - accepts the plus-91 prefix supported by SignupValidator`() {
+        assertNull(AuthValidators.phoneError("+919876543210"))
+        assertNull(AuthValidators.phoneError("+91 9876543210"))
     }
 }

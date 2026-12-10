@@ -47,7 +47,7 @@ import java.util.UUID
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class TokenManagerTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()

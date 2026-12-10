@@ -49,6 +49,11 @@ fun AppNavGraph(
                         popUpTo(Routes.Splash) { inclusive = true }
                     }
                 },
+                onNavigateToBiometricUnlock = {
+                    navController.navigate(Routes.BiometricUnlock) {
+                        popUpTo(Routes.Splash) { inclusive = true }
+                    }
+                },
                 onNavigateToOnboarding = {
                     navController.navigate(Routes.Onboarding) {
                         popUpTo(Routes.Splash) { inclusive = true }
@@ -206,6 +211,7 @@ fun AppNavGraph(
         
         composable(Routes.Home) {
             MainScreen(
+                onNavigateToSecurity = { navController.navigate(Routes.SessionsSecurity) },
                 onLogout = {
                     navController.navigate(Routes.Login) {
                         popUpTo(Routes.Home) { inclusive = true }

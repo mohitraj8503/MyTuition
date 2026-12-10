@@ -121,6 +121,12 @@ class TokenManager(
     /** In-memory mirror of the encrypted prefs; the single source for Flows. */
     private val state = MutableStateFlow(readSnapshot())
 
+    // Keep these transformations at property scope. Defining map lambdas in
+    // getUserName() and getUsername() creates synthetic class names that only
+    // differ by case; those collide on case-insensitive filesystems (Windows).
+    private val displayNameFlow: Flow<String?> = state.map { snapshot -> snapshot.name }
+    private val loginIdentifierFlow: Flow<String?> = state.map { snapshot -> snapshot.username }
+
     /** One-time migration, started on construction; see [awaitMigration]. */
     private val migrationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val migrationJob = migrationScope.launch { migrateIfNeeded() }
@@ -230,8 +236,8 @@ class TokenManager(
     fun getUserRole(): Flow<String?> = state.map { it.role }
     suspend fun getUserRoleSync(): String? = state.value.role
 
-    fun getUserName(): Flow<String?> = state.map { it.name }
-    fun getUsername(): Flow<String?> = state.map { it.username }
+    fun getUserName(): Flow<String?> = displayNameFlow
+    fun getUsername(): Flow<String?> = loginIdentifierFlow
     fun getInstituteId(): Flow<String?> = state.map { it.instituteId }
 
     fun isOnboardingCompleted(): Flow<Boolean> = state.map { it.onboardingCompleted }

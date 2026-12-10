@@ -6,6 +6,21 @@ plugins {
   alias(libs.plugins.secrets)
 }
 
+val robolectricAndroidRuntime by configurations.creating {
+  isTransitive = false
+}
+
+val robolectricRuntimeDirectory = layout.buildDirectory.dir("robolectric-runtime")
+val prepareRobolectricRuntime by tasks.registering(Copy::class) {
+  from(robolectricAndroidRuntime)
+  into(robolectricRuntimeDirectory)
+}
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+  dependsOn(prepareRobolectricRuntime)
+  systemProperty("robolectric.dependency.dir", robolectricRuntimeDirectory.get().asFile.absolutePath)
+}
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -74,7 +89,11 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
@@ -90,6 +109,9 @@ secrets {
 
 // Minimal & fast dependencies — zero heavy Firebase SDKs!
 dependencies {
+  // Use a flat build path for the API 35 sandbox jar; Robolectric's default
+  // Maven-cache lookup mishandles Windows user-home paths containing spaces.
+  robolectricAndroidRuntime("org.robolectric:android-all-instrumented:15-robolectric-13954326-i7")
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.compose.material.icons.core)

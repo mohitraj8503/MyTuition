@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = android.app.Application::class)
 class OtpManagerTest {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
@@ -141,8 +141,10 @@ class OtpManagerTest {
         runCurrent()
         assertEquals(60, manager.secondsRemaining.value)
         advanceTimeBy(1_000L)
+        runCurrent()
         assertEquals(59, manager.secondsRemaining.value)
         advanceTimeBy(2_000L)
+        runCurrent()
         assertEquals(57, manager.secondsRemaining.value)
         manager.cancel()
     }
@@ -164,6 +166,7 @@ class OtpManagerTest {
         manager.startCooldown(10)
         runCurrent()
         advanceTimeBy(3_000L)
+        runCurrent()
         assertEquals(7, manager.secondsRemaining.value)
         manager.startCooldown(60)
         runCurrent()

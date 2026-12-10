@@ -20,8 +20,8 @@ package com.example.mytuition.feature.auth
  */
 interface AuthSessionRepository {
 
-    /** Creates a PocketBase user, then signs in with the new credentials. */
-    suspend fun signUp(request: SignupRequest): Result<AuthSessionData>
+    /** Creates a PocketBase user without authenticating it before email OTP verification. */
+    suspend fun signUp(request: SignupRequest): Result<Unit>
 
     /** Signs in with email/username (`identity`) + password. */
     suspend fun signIn(username: String, password: String): Result<AuthSessionData>

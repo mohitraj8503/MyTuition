@@ -32,8 +32,10 @@ import retrofit2.Response
  *
  * Other limits, all coded defensively rather than assumed:
  * - `POST collections/users/records` returns the created record but NO
- *   token, so [signUp] creates the user and then signs in with the same
- *   credentials to obtain a session.
+ *   token. [signUp] only creates the user; the account is authenticated
+ *   after the email OTP is verified.
+ * - Signup creates the account but does not establish an authenticated
+ *   session. The user must verify the emailed OTP before using the account.
  * - The create-user body sends only `email`, `password`, `passwordConfirm`
  *   and `name`: the task's verified-safe field set. `SignupRequest.role` /
  *   `phone` are validated by the UI but not sent (see [AuthSessionModels]).
@@ -60,7 +62,7 @@ class PocketBaseAuthSessionRepository(
     private val otpManager: OtpManager? = null
 ) : AuthSessionRepository {
 
-    override suspend fun signUp(request: SignupRequest): Result<AuthSessionData> {
+    override suspend fun signUp(request: SignupRequest): Result<Unit> {
         // Fail fast on the client before any network call, with messages the
         // UI can show as-is. The server re-validates everything anyway.
         val name = request.name.trim()
@@ -97,16 +99,10 @@ class PocketBaseAuthSessionRepository(
             if (!created.isSuccessful) {
                 throw Exception(createUserErrorMessage(created))
             }
-            // 2. Create returns no token, so sign in to obtain the session.
-            // If this fails the account still exists — say so explicitly
-            // instead of reporting a generic sign-up failure.
-            val signedIn = signIn(email, request.password).getOrElse { cause ->
-                throw Exception(
-                    "Account created, but sign-in failed (${cause.message}). " +
-                        "Please sign in with your new password."
-                )
-            }
-            signedIn
+            // Account creation is intentionally not followed by password
+            // sign-in. The email OTP is the verification gate; creating a
+            // persisted session here would let an unverified user through.
+            Unit
         }.fold(
             onSuccess = { Result.success(it) },
             onFailure = { Result.failure(Exception(friendlyMessage(it))) }

@@ -62,7 +62,10 @@ fun LoginScreen(
     onNavigateToSignup: () -> Unit = {},
     onNavigateToForgotPassword: () -> Unit = {},
     viewModel: LoginViewModel = viewModel(
-        factory = LoginViewModel.provideFactory(AppContainer.authRepository)
+        factory = LoginViewModel.provideFactory(
+            AppContainer.authRepository,
+            AppContainer.authSessionRepository
+        )
     )
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -438,7 +441,8 @@ fun LoginScreen(
                             }
 
                             // Inline Error Message
-                            val displayError = localErrorMessage ?: (state as? LoginUiState.Error)?.message                            if (displayError != null) {
+                            val displayError = localErrorMessage ?: (state as? LoginUiState.Error)?.message
+                            if (displayError != null) {
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text(
                                     text = displayError,

@@ -59,17 +59,17 @@ Read the doc comment above each method — it states the rule for that
 method (e.g. "never throw", "logout clears local state only"). This file
 is the fastest way to learn what the module promises.
 
-### `PocketBaseAuthSessionRepository.kt` — the real work (445 lines)
+### `PocketBaseAuthSessionRepository.kt` — the real work (441 lines)
 
 The only class that talks to the network. Read it method by method:
 
 - **`signUp`** — validates first (name → email → phone → password rules
   → passwords match), *then* touches the network. If validation fails,
   no API call happens at all — the tests prove this by counting calls.
-  Then: `createUser` (only 4 fields — see README), then `signIn` with the
-  same credentials, because creating a user returns a record but **no
-  token**. If the sign-in fails, the message says the account was created
-  but sign-in failed — honest, because the account really does exist now.
+  Then: `createUser` (only 4 fields — see README), then `requestOtp`.
+  Signup intentionally does not sign in; creating a user returns a record
+  but **no token**, and the account must pass OTP verification before a
+  session is saved.
 - **`signIn`** — `POST auth-with-password`. A 400/401 becomes the friendly
   "Invalid email or password" instead of leaking server details.
 - **`requestOtp` / `resendOtp`** — same internal path. PocketBase has no
@@ -256,12 +256,10 @@ its repository argument.
 
 ### `LoginScreen.kt` / `LoginViewModel.kt` — pre-existing, barely touched
 
-These are **not** new: they existed before this sprint (Google / GitHub /
-demo / username login via the legacy `AuthRepository`). This branch only
-added two navigation callbacks (`onNavigateToSignup`,
-`onNavigateToForgotPassword`) and the "Forgot password?" link — 25 lines
-added, 3 removed. Password login still goes through the legacy repository;
-unifying it onto `AuthSessionRepository.signIn()` is follow-up work.
+These files existed before this sprint (Google / GitHub / demo / username
+login). They now link to sign-up and forgot-password, and username/password
+login calls `AuthSessionRepository.signIn()`. Google, GitHub, and demo
+providers retain their existing `AuthRepository` paths.
 
 ### Shared files touched (outside this folder)
 
@@ -283,10 +281,8 @@ re-validates and fails fast with no network call on bad input. Then
 `POST collections/users/records` with only email / password /
 passwordConfirm / name — role and phone are collected but not sent, the
 collection isn't confirmed to accept them. Create returns a record but no
-token, so the repository immediately signs in with the same credentials
-to get the session. The token and its expiry are saved in both stores,
-the device is recorded as a known session, and an OTP is requested so
-the new account verifies its email before use.
+token. Signup intentionally does not sign in at this point: it requests an
+email OTP and saves the session only after that code is verified.
 
 **Q: How does OTP verification work?**
 A: `request-otp` returns an `otpId` (not the code). The user types the

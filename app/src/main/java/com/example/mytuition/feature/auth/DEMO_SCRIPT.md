@@ -36,7 +36,7 @@ the signup → OTP → home spine.
 |---|---|
 | **Show** | OTP screen with the 6 boxes and the 60-second resend countdown. |
 | **Tap / type** | Type the 6-digit code **manually on camera** (do not rely on SMS auto-read for the recording — auto-read is a bonus, manual entry is the guaranteed path). The screen auto-submits at the 6th digit. |
-| **Proves** | OTP verify end-to-end: `request-otp` → `auth-with-otp` → real session → Home. |
+| **Proves** | OTP verify end-to-end: `request-otp` → `auth-with-otp` → session saved only after verification → Home. |
 | **Say / caption** | "Six-digit code, verified against PocketBase — and we're in." |
 | **If the SMS is slow** | Wait for it on camera for at most ~5 seconds; if it hasn't arrived, cut to the code already typed. Don't fake the code — it must be the real one from the real SMS. |
 
@@ -65,7 +65,7 @@ the signup → OTP → home spine.
 | | |
 |---|---|
 | **Show** | The module README on screen (or the app's Home screen with the signed-in account). |
-| **Say / caption** | "Signup, OTP, password reset, biometric unlock, token refresh, and session management — 4,409 lines, 113 unit tests, PocketBase." |
+| **Say / caption** | "Signup, OTP, password reset, biometric unlock, token refresh, and session management — 136 project unit tests, backed by PocketBase." |
 | **Proves** | Nothing new — it closes the loop and names the scope honestly. |
 
 ## Checklist before you hit record

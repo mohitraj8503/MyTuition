@@ -36,9 +36,13 @@ class BiometricManager {
          * which the UI should treat the same way: hide biometric unlock.
          */
         fun isAvailable(context: Context): Boolean {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+            // The framework BiometricManager was added in API 29 (Q).
+            // API 28 has BiometricPrompt but no manager availability API.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
             return try {
-                val manager = android.hardware.biometrics.BiometricManager.from(context)
+                val manager = context.getSystemService(
+                    android.hardware.biometrics.BiometricManager::class.java
+                ) ?: return false
                 val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     manager.canAuthenticate(
                         android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG

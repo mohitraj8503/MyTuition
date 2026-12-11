@@ -25,7 +25,8 @@ sealed interface LoginUiState {
 }
 
 class LoginViewModel(
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val authSessionRepository: AuthSessionRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<LoginUiState>(LoginUiState.Idle)
@@ -83,7 +84,7 @@ class LoginViewModel(
     fun signInWithUsername(username: String, password: String) {
         viewModelScope.launch {
             _uiState.value = LoginUiState.Loading(AuthProvider.USERNAME)
-            val result = authRepository.signInWithUsername(username, password)
+            val result = authSessionRepository.signIn(username, password)
             if (result.isSuccess) {
                 val session = result.getOrNull()
                 _uiState.value = LoginUiState.Success(session?.role ?: com.example.mytuition.core.domain.model.UserRole.STUDENT)
@@ -99,11 +100,14 @@ class LoginViewModel(
     }
 
     companion object {
-        fun provideFactory(authRepository: AuthRepository): ViewModelProvider.Factory = 
+        fun provideFactory(
+            authRepository: AuthRepository,
+            authSessionRepository: AuthSessionRepository
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return LoginViewModel(authRepository) as T
+                    return LoginViewModel(authRepository, authSessionRepository) as T
                 }
             }
     }

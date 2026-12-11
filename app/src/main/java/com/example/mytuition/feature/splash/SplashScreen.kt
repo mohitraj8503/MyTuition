@@ -26,10 +26,15 @@ import kotlinx.coroutines.delay
 @Composable
 fun SplashScreen(
     onNavigateToHome: (com.example.mytuition.core.domain.model.UserRole) -> Unit,
+    onNavigateToBiometricUnlock: () -> Unit,
     onNavigateToLogin: () -> Unit,
     onNavigateToOnboarding: () -> Unit = {},
     viewModel: SplashViewModel = viewModel(
-        factory = SplashViewModel.provideFactory(AppContainer.authRepository, AppContainer.tokenManager)
+        factory = SplashViewModel.provideFactory(
+            AppContainer.authRepository,
+            AppContainer.tokenManager,
+            AppContainer.authSessionRepository
+        )
     )
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -38,14 +43,17 @@ fun SplashScreen(
 
     LaunchedEffect(Unit) {
         animationTriggered = true
+    }
+
+    LaunchedEffect(state) {
+        if (state == SplashState.Loading) return@LaunchedEffect
         delay(1400) // allow splash animation to play smoothly
         when (val s = state) {
             is SplashState.NavigateToHome -> onNavigateToHome(s.role)
+            is SplashState.NavigateToBiometricUnlock -> onNavigateToBiometricUnlock()
             is SplashState.NavigateToOnboarding -> onNavigateToOnboarding()
             is SplashState.NavigateToLogin -> onNavigateToLogin()
-            SplashState.Loading -> {
-                onNavigateToLogin()
-            }
+            SplashState.Loading -> Unit
         }
     }
 

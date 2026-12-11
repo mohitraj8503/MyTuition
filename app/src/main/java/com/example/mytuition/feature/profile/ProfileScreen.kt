@@ -49,6 +49,7 @@ import com.example.mytuition.core.di.AppContainer
 @Composable
 fun ProfileScreen(
     onLogout: () -> Unit = {},
+    onNavigateToSecurity: () -> Unit = {},
     viewModel: ProfileViewModel = viewModel(
         factory = ProfileViewModel.provideFactory(
             AppContainer.profileRepository,
@@ -191,7 +192,8 @@ fun ProfileScreen(
                                 },
                                 onPersonalClick = { showEditProfileDialog = true },
                                 onTuitionClick = { showTuitionInfoDialog = true },
-                                onHelpClick = { showHelpSupportDialog = true }
+                                onHelpClick = { showHelpSupportDialog = true },
+                                onSecurityClick = onNavigateToSecurity
                             )
                         }
 
@@ -668,6 +670,7 @@ private fun SettingsCard(
     onPersonalClick: () -> Unit,
     onTuitionClick: () -> Unit,
     onHelpClick: () -> Unit,
+    onSecurityClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val cardShape = RoundedCornerShape(28.dp)
@@ -711,6 +714,12 @@ private fun SettingsCard(
                 icon = Icons.AutoMirrored.Rounded.HelpOutline,
                 title = "Help, FAQs & Support",
                 onClick = onHelpClick
+            )
+            HorizontalDivider(thickness = 1.dp, color = MyTuitionColors.DividerColor)
+            SettingRow(
+                icon = Icons.Rounded.Security,
+                title = "Sessions & Security",
+                onClick = onSecurityClick
             )
         }
     }

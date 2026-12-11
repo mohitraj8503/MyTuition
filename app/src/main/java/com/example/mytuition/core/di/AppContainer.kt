@@ -1,20 +1,20 @@
 package com.example.mytuition.core.di
 
 import android.content.Context
-import androidx.datastore.preferences.preferencesDataStore
 import com.example.mytuition.core.data.local.AppDatabase
 import com.example.mytuition.core.data.local.TokenManager
 import com.example.mytuition.core.data.network.PocketBaseApi
 import com.example.mytuition.core.data.network.PocketBaseClient
 import com.example.mytuition.core.data.repository.*
 import com.example.mytuition.core.domain.repository.AuthRepository
+import com.example.mytuition.feature.auth.AuthSessionRepository
+import com.example.mytuition.feature.auth.PocketBaseAuthSessionRepository
+import com.example.mytuition.feature.auth.SessionStore
 import com.example.mytuition.core.domain.repository.FeeRepository
 import com.example.mytuition.core.domain.repository.HomeworkRepository
 import com.example.mytuition.core.domain.repository.SubjectRepository
 import com.example.mytuition.core.domain.repository.TeacherRepository
 import com.example.mytuition.core.domain.usecase.*
-
-private val Context.dataStore by preferencesDataStore(name = "mytuition_prefs")
 
 object AppContainer {
 
@@ -26,6 +26,8 @@ object AppContainer {
         private set
 
     lateinit var authRepository: AuthRepository
+        private set
+    lateinit var authSessionRepository: AuthSessionRepository
         private set
     lateinit var homeworkRepository: HomeworkRepository
         private set
@@ -53,11 +55,12 @@ object AppContainer {
 
     fun init(context: Context) {
         appContext = context.applicationContext
-        tokenManager = TokenManager(appContext.dataStore)
+        tokenManager = TokenManager(appContext)
         database = AppDatabase.getInstance(appContext)
         pocketBaseApi = PocketBaseClient.create(tokenManager)
 
         authRepository = PocketBaseAuthRepository(pocketBaseApi, tokenManager)
+        authSessionRepository = PocketBaseAuthSessionRepository(pocketBaseApi, tokenManager, SessionStore(appContext))
         homeworkRepository = PocketBaseHomeworkRepository(pocketBaseApi, tokenManager, database)
         subjectRepository = PocketBaseSubjectRepository(pocketBaseApi, database)
         homeRepository = PocketBaseHomeRepository(pocketBaseApi, tokenManager, database)
